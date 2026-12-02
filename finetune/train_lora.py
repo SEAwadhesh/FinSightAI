@@ -86,17 +86,38 @@ def main() -> None:
     print(f"Base model token-F1 on {args.eval_n} held-out questions: {base_f1:.3f}")
 
     def tokenize(r):
-        # [BONUS] TODO - build the full prompt+answer with build_prompt(...), tokenize it (max_length=768)
-        # and return input_ids, attention_mask and labels. Mask the prompt tokens in `labels` with -100
-        # so the loss is computed ONLY on the answer tokens. Why does this matter? Explain in your report.
-        raise NotImplementedError("BONUS: implement tokenize with prompt masking")
+        prompt = build_prompt(tok, r["context"], r["question"])
+        full_text = build_prompt(tok, r["context"], r["question"], r["answer"])
+        prompt_ids = tok(prompt, add_special_tokens=False)["input_ids"]
+        encoded = tok(full_text, add_special_tokens=False, truncation=True, max_length=768)
+        input_ids = encoded["input_ids"]
+        labels = input_ids.copy()
+        prompt_length = min(len(prompt_ids), len(labels))
+        labels[:prompt_length] = [-100] * prompt_length
+        return {
+            "input_ids": input_ids,
+            "attention_mask": encoded["attention_mask"],
+            "labels": labels,
+        }
 
     train = train_rows.map(tokenize, remove_columns=train_rows.column_names)
 
-    # [BONUS] TODO - define a LoraConfig for CAUSAL_LM. Choose r, lora_alpha, lora_dropout and
-    # target_modules (Qwen2 attention: q_proj, k_proj, v_proj, o_proj; MLP: gate_proj, up_proj, down_proj).
-    # Report the trainable-parameter percentage printed below and justify your choices.
-    lora = None
+    # Rank 8 keeps the adapters compact; targeting attention and MLP projections adapts both pathways.
+    lora = LoraConfig(
+        r=8,
+        lora_alpha=16,
+        lora_dropout=0.05,
+        target_modules=[
+            "q_proj",
+            "k_proj",
+            "v_proj",
+            "o_proj",
+            "gate_proj",
+            "up_proj",
+            "down_proj",
+        ],
+        task_type="CAUSAL_LM",
+    )
     model = get_peft_model(model, lora)
     model.print_trainable_parameters()  # ~1-2% of weights are trained
 

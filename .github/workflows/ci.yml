@@ -47,8 +47,8 @@ jobs:
             cat /tmp/ollama.log
             exit 1
           fi
-          ollama pull llama3.2:1b
           ollama pull llama3.2
+          ollama pull llama3.1:8b
           ollama pull nomic-embed-text
 
       - name: Install Python dependencies
@@ -58,9 +58,9 @@ jobs:
         env:
           FINSIGHT_OLLAMA_URL: http://localhost:11434
           FINSIGHT_SMALL_PROVIDER: ollama
-          FINSIGHT_SMALL_MODEL: llama3.2:1b
+          FINSIGHT_SMALL_MODEL: llama3.2
           FINSIGHT_STRONG_PROVIDER: ollama
-          FINSIGHT_STRONG_MODEL: llama3.2
+          FINSIGHT_STRONG_MODEL: llama3.1:8b
           FINSIGHT_EMBED_MODEL: nomic-embed-text
         run: python -m scripts.ingest data/sample
 
@@ -68,9 +68,9 @@ jobs:
         env:
           FINSIGHT_OLLAMA_URL: http://localhost:11434
           FINSIGHT_SMALL_PROVIDER: ollama
-          FINSIGHT_SMALL_MODEL: llama3.2:1b
+          FINSIGHT_SMALL_MODEL: llama3.2
           FINSIGHT_STRONG_PROVIDER: ollama
-          FINSIGHT_STRONG_MODEL: llama3.2
+          FINSIGHT_STRONG_MODEL: llama3.1:8b
           FINSIGHT_EMBED_MODEL: nomic-embed-text
         run: |
           python -m evaluation.run_eval \
