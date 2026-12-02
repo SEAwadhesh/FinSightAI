@@ -7,7 +7,7 @@
 [![LLM](https://img.shields.io/badge/LLM-Ollama%20%7C%20Groq-purple.svg)](https://ollama.com/)
 [![Docker](https://img.shields.io/badge/Container-Docker-2496ED.svg)](https://www.docker.com/)
 [![Kubernetes](https://img.shields.io/badge/Orchestration-Kubernetes-326CE5.svg)](https://kubernetes.io/)
-[![CI](https://img.shields.io/badge/CI-GitHub%20Actions-2088FF.svg)](https://github.com/features/actions)
+[![CI](https://github.com/SEAwadhesh/FinSight-AI/actions/workflows/ci.yml/badge.svg)](https://github.com/SEAwadhesh/FinSight-AI/actions/workflows/ci.yml)
 
 **FinSight AI** is a compliance-aware financial research copilot built using Retrieval-Augmented Generation (RAG). It helps users explore financial reports, regulatory circulars, and institutional documents through natural-language questions, providing source-grounded answers and citations.
 
