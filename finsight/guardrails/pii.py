@@ -32,9 +32,7 @@ PII_PATTERNS: dict[str, re.Pattern] = {
     "EMAIL": re.compile(r"\b[\w.+-]+@[\w-]+\.[\w.-]+\b"),
     "PAN": re.compile(r"\b[A-Z]{5}[0-9]{4}[A-Z]\b"),
     "IFSC": re.compile(r"\b[A-Z]{4}0[A-Z0-9]{6}\b", re.IGNORECASE),
-    "ACCOUNT": re.compile(
-        r"(?i)(?:account\s*(?:no\.?|number|#)\s*[:#-]?\s*|a/c\s*[:#-]?\s*)([0-9]{9,18})\b"
-    ),
+    "ACCOUNT": re.compile(r"(?i)(?:account\s*(?:no\.?|number|#)\s*[:#-]?\s*|a/c\s*[:#-]?\s*)([0-9]{9,18})\b"),
     "CARD": re.compile(r"(?<![\w,₹$])[0-9](?:[ -]?[0-9]){12,18}(?![\d,])"),
     "AADHAAR": re.compile(r"(?<![\w,₹$])[2-9][0-9]{3}[ -]?[0-9]{4}[ -]?[0-9]{4}(?![ -]?[0-9])"),
     "PHONE": re.compile(r"(?<![\w,₹$])(?:\+91[ -]?|0)?[6-9](?:[ -]?[0-9]){9}(?![ -]?[0-9])"),
@@ -55,7 +53,8 @@ def mask_pii(text: str) -> PIIResult:
     """Mask recognized personal and financial identifiers and count each label."""
     found: dict[str, int] = {}
     for label, pattern in PII_PATTERNS.items():
-        def replace(match: re.Match) -> str:
+
+        def replace(match: re.Match, label: str = label) -> str:
             if label == "CARD" and not _luhn_ok(match.group(0)):
                 return match.group(0)
 
@@ -64,11 +63,7 @@ def mask_pii(text: str) -> PIIResult:
                 start, end = match.span(1)
                 relative_start = start - match.start()
                 relative_end = end - match.start()
-                return (
-                    match.group(0)[:relative_start]
-                    + "[ACCOUNT_REDACTED]"
-                    + match.group(0)[relative_end:]
-                )
+                return match.group(0)[:relative_start] + "[ACCOUNT_REDACTED]" + match.group(0)[relative_end:]
             return f"[{label}_REDACTED]"
 
         text = pattern.sub(replace, text)

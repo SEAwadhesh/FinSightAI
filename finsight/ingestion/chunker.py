@@ -139,7 +139,7 @@ def _sections(text: str) -> list[tuple[str, str]]:
         stack.append((level, title))
 
         body_end = matches[index + 1].start() if index + 1 < len(matches) else len(text)
-        body = text[match.end():body_end].strip()
+        body = text[match.end() : body_end].strip()
         if body:
             path = " > ".join(title_text for _, title_text in stack)
             sections.append((path, body))

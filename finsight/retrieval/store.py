@@ -143,7 +143,7 @@ class VectorStore:
         metadatas = results["metadatas"][0]
         distances = results["distances"][0]
         hits = []
-        for chunk_id, text, metadata, distance in zip(ids, documents, metadatas, distances):
+        for chunk_id, text, metadata, distance in zip(ids, documents, metadatas, distances, strict=True):
             similarity = 1.0 - distance
             hits.append(
                 Hit(
@@ -167,9 +167,7 @@ class VectorStore:
             scores = self._bm25.get_scores(tokenize(query))
             candidates = [
                 (float(score), chunk_id, text, metadata)
-                for score, chunk_id, text, metadata in zip(
-                    scores, self._bm25_ids, self._bm25_docs, self._bm25_meta
-                )
+                for score, chunk_id, text, metadata in zip(scores, self._bm25_ids, self._bm25_docs, self._bm25_meta, strict=True)
                 if score > 0 and (doc_ids is None or metadata["doc_id"] in doc_ids)
             ]
 

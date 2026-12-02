@@ -73,7 +73,7 @@ class Reranker:
 
         pairs = [(query, hit.text) for hit in hits]
         scores = self.model.predict(pairs)
-        for hit, score in zip(hits, scores):
+        for hit, score in zip(hits, scores, strict=True):
             score = float(score)
             hit.scores["rerank"] = score
             hit.score = score

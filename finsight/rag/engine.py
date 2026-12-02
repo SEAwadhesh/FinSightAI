@@ -22,7 +22,7 @@ from finsight.config import Settings, get_settings
 from finsight.guardrails import pii, policy
 from finsight.ingestion.chunker import chunk_document
 from finsight.ingestion.loaders import SUPPORTED_EXTENSIONS, doc_id_for, load_document
-from finsight.llm.providers import Embedder, LLMError, OllamaEmbedder, build_chat_model
+from finsight.llm.providers import Embedder, LLMError, LLMResponse, OllamaEmbedder, build_chat_model
 from finsight.llm.router import ModelRouter, score_complexity
 from finsight.observability import metrics as M
 from finsight.rag.prompts import PROMPT_VERSION, build_messages, build_rewrite_messages
