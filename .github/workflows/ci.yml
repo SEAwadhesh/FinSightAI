@@ -72,7 +72,7 @@ jobs:
           FINSIGHT_STRONG_PROVIDER: ollama
           FINSIGHT_STRONG_MODEL: llama3.1:8b
           FINSIGHT_EMBED_MODEL: nomic-embed-text
-        run: python -m evaluation.run_eval --golden evaluation/golden_set.jsonl --min-hit-rate 0.8 --min-accuracy 0.7
+        run: python -m evaluation.run_eval --golden evaluation/golden_ci.jsonl --min-hit-rate 0.8 --min-accuracy 0.7
 
       - name: Upload evaluation reports
         if: always()

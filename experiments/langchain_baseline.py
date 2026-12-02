@@ -17,12 +17,14 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import gc
 import json
 import statistics
 import sys
 import tempfile
 from pathlib import Path
 
+import chromadb
 from langchain_chroma import Chroma
 from langchain_classic.retrievers import EnsembleRetriever
 from langchain_community.retrievers import BM25Retriever
@@ -57,7 +59,7 @@ def load_chunks_as_documents() -> list[Document]:
     return docs
 
 
-def build_langchain_retriever(docs: list[Document], persist_dir: str) -> EnsembleRetriever:
+def build_langchain_retriever(docs: list[Document], client: chromadb.ClientAPI) -> EnsembleRetriever:
     """Build a dense Chroma and sparse BM25 ensemble retriever."""
     settings = get_settings()
     embeddings = OllamaEmbeddings(model=settings.embed_model, base_url=settings.ollama_url)
@@ -65,7 +67,7 @@ def build_langchain_retriever(docs: list[Document], persist_dir: str) -> Ensembl
         docs,
         embeddings,
         collection_name="lc_baseline",
-        persist_directory=persist_dir,
+        client=client,
     )
     dense = vectorstore.as_retriever(search_kwargs={"k": settings.top_k_dense})
     sparse = BM25Retriever.from_documents(docs, k=settings.top_k_sparse)
@@ -132,8 +134,17 @@ def main() -> None:
     ap.add_argument("--ask", help="Answer this question with an LCEL chain instead of running the comparison")
     args = ap.parse_args()
     with tempfile.TemporaryDirectory() as tmp:
-        retriever = build_langchain_retriever(load_chunks_as_documents(), tmp)
-        ask(retriever, args.ask) if args.ask else compare(retriever)
+        client = chromadb.PersistentClient(path=tmp)
+        retriever = None
+        try:
+            retriever = build_langchain_retriever(load_chunks_as_documents(), client)
+            ask(retriever, args.ask) if args.ask else compare(retriever)
+        finally:
+            try:
+                client.close()
+            finally:
+                retriever = None
+                gc.collect()
 
 
 if __name__ == "__main__":
