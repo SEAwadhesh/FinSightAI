@@ -28,18 +28,6 @@ class Chunk:
 
 
 def _split_recursive(text: str, size: int, overlap: int, seps: list[str] = SEPARATORS) -> list[str]:
-    """[W1] TODO - Recursive character splitting (Module 6, Session 4: chunking strategies).
-
-    Requirements (see tests/test_chunker.py):
-      - If `text` fits in `size`, return [text] (or [] if empty).
-      - Otherwise split on the FIRST separator in `seps` that occurs in the text
-        (paragraph -> line -> sentence -> word) and greedily pack parts into pieces <= size.
-      - A part that is itself longer than `size` must be split recursively with the remaining separators.
-      - Consecutive pieces should share ~`overlap` characters so facts are not cut in half.
-      - If no separator exists, fall back to a fixed-size sliding window.
-      - Every returned piece must be <= size characters and stripped.
-    """
-
     text = text.strip()
     if size <= 0:
         return []
@@ -111,15 +99,6 @@ def _split_recursive(text: str, size: int, overlap: int, seps: list[str] = SEPAR
 
 
 def _sections(text: str) -> list[tuple[str, str]]:
-    """[W1] TODO - Split a page into (heading_path, body) pairs using markdown headings.
-
-    Example: '## Financial Highlights' followed by '### Asset Quality' gives the heading path
-    'Report > Financial Highlights > Asset Quality' for the text under it.
-      - Use HEADING_RE. Keep a stack of (level, title); pop deeper-or-equal levels on a new heading.
-      - Text before the first heading gets the heading path "".
-      - Skip sections whose body is empty/whitespace.
-      - If there are no headings at all, return [("", text)].
-    """
     matches = list(HEADING_RE.finditer(text))
     if not matches:
         return [("", text)]
