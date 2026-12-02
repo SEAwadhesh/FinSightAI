@@ -23,10 +23,9 @@ class Settings(BaseSettings):
 
     # Model router: simple questions -> small tier, analytical questions -> strong tier.
     small_provider: str = "ollama"
-    small_model: str = "llama3.2"
-    strong_provider: str = "ollama"
-    # strong_model: str = "llama3.1:8b"
-    strong_model: str = "llama3.2"
+    small_model: str = "llama3.2:1b"
+    strong_provider: str = "groq"
+    strong_model: str = "openai/gpt-oss-120b"
     llm_timeout_s: float = 300.0  # CPU-only laptops can need minutes for an 8B answer
     temperature: float = 0.1
 

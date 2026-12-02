@@ -19,11 +19,90 @@ jobs:
         # The original project repo only holds the TODOs, so its tests are expected to fail; your copy runs them.
         if: github.repository != 'Skillfyme-R/GenAI-CapStone-Project'
 
-  # [W3] TODO - add an `eval-gate` job (needs: lint-test) that:
-  #   1. installs Ollama in the runner and pulls FREE small models (llama3.2:1b, llama3.2, nomic-embed-text)
-  #   2. ingests data/sample
-  #   3. runs `python -m evaluation.run_eval --min-hit-rate <x> --min-accuracy <y>` so a prompt or
-  #      retrieval change that lowers quality FAILS the pipeline
-  #   4. uploads reports/ as a build artifact
-  #
-  # [W3] TODO - add a `docker` job that builds both images and smoke-tests GET /health.
+  eval-gate:
+    needs: lint-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+
+      - name: Install Ollama
+        run: curl -fsSL https://ollama.com/install.sh | sh
+
+      - name: Start Ollama and pull models
+        run: |
+          set -e
+          ollama serve >/tmp/ollama.log 2>&1 &
+          for i in {1..30}; do
+            if curl -fsS http://localhost:11434/api/tags >/dev/null; then
+              echo "Ollama is ready."
+              break
+            fi
+            sleep 2
+          done
+          if ! curl -fsS http://localhost:11434/api/tags >/dev/null; then
+            echo "Ollama failed to start. Server log:"
+            cat /tmp/ollama.log
+            exit 1
+          fi
+          ollama pull llama3.2:1b
+          ollama pull llama3.2
+          ollama pull nomic-embed-text
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Ingest sample data
+        env:
+          FINSIGHT_OLLAMA_URL: http://localhost:11434
+          FINSIGHT_SMALL_PROVIDER: ollama
+          FINSIGHT_SMALL_MODEL: llama3.2:1b
+          FINSIGHT_STRONG_PROVIDER: ollama
+          FINSIGHT_STRONG_MODEL: llama3.2
+          FINSIGHT_EMBED_MODEL: nomic-embed-text
+        run: python -m scripts.ingest data/sample
+
+      - name: Run evaluation quality gate
+        env:
+          FINSIGHT_OLLAMA_URL: http://localhost:11434
+          FINSIGHT_SMALL_PROVIDER: ollama
+          FINSIGHT_SMALL_MODEL: llama3.2:1b
+          FINSIGHT_STRONG_PROVIDER: ollama
+          FINSIGHT_STRONG_MODEL: llama3.2
+          FINSIGHT_EMBED_MODEL: nomic-embed-text
+        run: python -m evaluation.run_eval --min-hit-rate 0.8 --min-accuracy 0.7
+
+      - name: Upload evaluation reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: evaluation-reports
+          path: reports/
+          if-no-files-found: error
+
+  docker:
+    needs: lint-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build API image
+        run: docker build -t finsight-api -f docker/Dockerfile.api .
+
+      - name: Build UI image
+        run: docker build -t finsight-ui -f docker/Dockerfile.ui .
+
+      - name: Smoke-test GET /health
+        run: |
+          docker run -d --name finsight-api -p 8000:8000 finsight-api
+          for i in {1..30}; do
+            if curl -fsS http://localhost:8000/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs finsight-api
+          exit 1

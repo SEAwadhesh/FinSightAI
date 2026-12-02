@@ -1,9 +1,11 @@
 # FinSight AI on a free local Kubernetes cluster (minikube or kind).
 #   minikube start --cpus 4 --memory 8g
+# minikube docker-env --shell powershell | Invoke-Expression
 #   eval $(minikube docker-env) && docker build -t finsight-api:1.0.0 -f docker/Dockerfile.api . \
 #       && docker build -t finsight-ui:1.0.0 -f docker/Dockerfile.ui .
 #   kubectl apply -f k8s/finsight.yaml
-#   kubectl -n finsight exec deploy/ollama -- ollama pull llama3.2      # repeat for llama3.1:8b, nomic-embed-text
+# Enable CPU-based UI autoscaling:
+#   minikube addons enable metrics-server
 #   kubectl -n finsight port-forward svc/finsight-ui 8501:8501
 ---
 apiVersion: v1
@@ -17,78 +19,192 @@ metadata:
   name: finsight-config
   namespace: finsight
 data:
-  FINSIGHT_OLLAMA_URL: "http://ollama:11434"
-  FINSIGHT_SMALL_MODEL: "llama3.2"
-  FINSIGHT_STRONG_MODEL: "llama3.1:8b"
+  FINSIGHT_OLLAMA_URL: "http://host.minikube.internal:11434"
+  FINSIGHT_SMALL_PROVIDER: "ollama"
+  FINSIGHT_SMALL_MODEL: "llama3.2:1b"
+  FINSIGHT_STRONG_PROVIDER: "groq"
+  FINSIGHT_STRONG_MODEL: "openai/gpt-oss-120b"
   FINSIGHT_EMBED_MODEL: "nomic-embed-text"
   FINSIGHT_RERANKER_ENABLED: "false"
-  FINSIGHT_AUTO_INGEST_DIR: "/app/data/sample"   # API ingests the samples itself on first start
+  FINSIGHT_AUTO_INGEST_DIR: "/app/data/sample" # API ingests the samples itself on first start
 ---
-apiVersion: v1
-kind: Secret
-metadata:
-  name: finsight-secrets
-  namespace: finsight
-type: Opaque
-stringData:
-  FINSIGHT_API_KEY: "change-me"
-  FINSIGHT_GROQ_API_KEY: ""
+# Secret is created separately; supply both values securely outside this manifest.
+# apiVersion: v1
+# kind: Secret
+# metadata:
+#   name: finsight-secrets
+#   namespace: finsight
+# type: Opaque
+# stringData:
+#   FINSIGHT_API_KEY:
+#   FINSIGHT_GROQ_API_KEY:
 ---
-# ---------------- Ollama (free local LLM server) ----------------
+# ---------------- FinSight API ----------------
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: ollama-models
+  name: finsight-storage
   namespace: finsight
 spec:
   accessModes: [ReadWriteOnce]
-  resources: { requests: { storage: 15Gi } }
+  resources:
+    requests:
+      storage: 2Gi
 ---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: ollama
+  name: finsight-api
   namespace: finsight
 spec:
   replicas: 1
-  strategy: { type: Recreate }   # one RWO model volume -> never run old and new pods side by side
-  selector: { matchLabels: { app: ollama } }
+  strategy: { type: Recreate } # Embedded Chroma on one RWO PVC requires a single API writer.
+  selector:
+    matchLabels: { app: finsight-api }
   template:
-    metadata: { labels: { app: ollama } }
+    metadata:
+      labels: { app: finsight-api }
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/path: "/metrics"
+        prometheus.io/port: "8000"
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
       containers:
-        - name: ollama
-          image: ollama/ollama:0.9.0
-          ports: [{ containerPort: 11434 }]
+        - name: finsight-api
+          image: finsight-api:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: finsight-config
+            - secretRef:
+                name: finsight-secrets
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 6
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 20
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
           resources:
-            requests: { cpu: "2", memory: 6Gi }
-            limits: { memory: 10Gi }
-          volumeMounts: [{ name: models, mountPath: /root/.ollama }]
+            requests:
+              cpu: "250m"
+              memory: "512Mi"
+            limits:
+              cpu: "1"
+              memory: "1Gi"
+          volumeMounts:
+            - name: storage
+              mountPath: /app/storage
+          securityContext:
+            allowPrivilegeEscalation: false
       volumes:
-        - name: models
-          persistentVolumeClaim: { claimName: ollama-models }
+        - name: storage
+          persistentVolumeClaim:
+            claimName: finsight-storage
 ---
 apiVersion: v1
 kind: Service
 metadata:
-  name: ollama
+  name: finsight-api
   namespace: finsight
 spec:
-  selector: { app: ollama }
-  ports: [{ port: 11434, targetPort: 11434 }]
+  type: ClusterIP
+  selector: { app: finsight-api }
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
 ---
-# ---------------- FinSight API ----------------
-# [W3] TODO - write the manifests for the API. Requirements:
-#   - PersistentVolumeClaim "finsight-storage" (2Gi) mounted at /app/storage
-#   - Deployment "finsight-api" running image finsight-api:1.0.0 on port 8000
-#       * envFrom the finsight-config ConfigMap and finsight-secrets Secret
-#       * readinessProbe on /ready, livenessProbe on /health
-#       * resource requests/limits, runAsNonRoot (uid 10001)
-#       * prometheus.io/* annotations so Prometheus can scrape /metrics
-#       * think: can this Deployment safely run >1 replica with an embedded Chroma store? Explain in your report.
-#   - Service "finsight-api" (ClusterIP, port 8000)
-#
 # ---------------- Streamlit UI ----------------
-# [W3] TODO - Deployment + Service "finsight-ui" (image finsight-ui:1.0.0, port 8501,
-#   FINSIGHT_API_URL=http://finsight-api:8000, API key from the Secret)
-#   and a HorizontalPodAutoscaler (1-3 replicas, 70% CPU).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: finsight-ui
+  namespace: finsight
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: finsight-ui }
+  template:
+    metadata:
+      labels: { app: finsight-ui }
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: finsight-ui
+          image: finsight-ui:1.0.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8501
+          env:
+            - name: FINSIGHT_API_URL
+              value: "http://finsight-api:8000"
+            - name: FINSIGHT_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: finsight-secrets
+                  key: FINSIGHT_API_KEY
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "300m"
+              memory: "256Mi"
+          securityContext:
+            allowPrivilegeEscalation: false
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: finsight-ui
+  namespace: finsight
+spec:
+  type: ClusterIP
+  selector: { app: finsight-ui }
+  ports:
+    - name: http
+      port: 8501
+      targetPort: 8501
+---
+# Requires the Minikube metrics-server addon for CPU-based scaling.
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: finsight-ui
+  namespace: finsight
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: finsight-ui
+  minReplicas: 1
+  maxReplicas: 2
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
